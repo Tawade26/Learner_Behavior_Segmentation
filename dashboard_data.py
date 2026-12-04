@@ -1,96 +1,164 @@
-"""Read and summarize the saved analysis for the local dashboard."""
+"""Validated, model-specific views over the saved OULAD experiment outputs."""
 
 from __future__ import annotations
 
-import hashlib
-import json
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 
-REQUIRED_FILES = (
-    "student_features.csv",
-    "data_quality.json",
-    "clustered_students.csv",
-    "cluster_profiles.csv",
-    "k_evaluation.csv",
-    "clustering_run.json",
+DATA_DIR = Path(__file__).resolve().parent / "data"
+MODELS = ("A", "B")
+FEATURES = (
+    "total_vle_clicks",
+    "active_days",
+    "assessment_submission_rate",
+    "avg_assessment_score",
+    "late_submission_ratio",
 )
+FEATURE_LABELS = {
+    "total_vle_clicks": "VLE clicks",
+    "active_days": "Active days",
+    "assessment_submission_rate": "Submission rate",
+    "avg_assessment_score": "Average assessment score",
+    "late_submission_ratio": "Late submission ratio",
+}
 
 
-class ArtifactError(ValueError):
-    """Saved analysis outputs are missing or do not match each other."""
+@dataclass(frozen=True)
+class DashboardData:
+    assignments: pd.DataFrame
+    profiles: pd.DataFrame
+    metrics: pd.DataFrame
+    experiments: pd.DataFrame
+    ranking: pd.DataFrame
 
 
-def artifact_signature(folder: Path) -> tuple[tuple[str, int, int], ...]:
-    """Change Streamlit's cache key when any analysis output changes."""
-    signature = []
-    for name in REQUIRED_FILES:
-        path = folder / name
-        if not path.is_file():
-            raise ArtifactError(f"Missing analysis output: {path}")
-        stat = path.stat()
-        signature.append((name, stat.st_mtime_ns, stat.st_size))
-    return tuple(signature)
-
-
-def load_dashboard_data(folder: Path, label_config: Path | None = None):
-    artifact_signature(folder)
-    quality = json.loads((folder / "data_quality.json").read_text(encoding="utf-8"))
-    run = json.loads((folder / "clustering_run.json").read_text(encoding="utf-8"))
-    if quality.get("status") != "ok":
-        raise ArtifactError("The data quality report is not OK. Rerun data preparation.")
-    feature_hash = hashlib.sha256((folder / "student_features.csv").read_bytes()).hexdigest()
-    if feature_hash != run.get("input_features_sha256"):
-        raise ArtifactError("The clustering results do not match the current feature table. Rerun K-Means.")
-
-    students = pd.read_csv(
-        folder / "clustered_students.csv",
-        dtype={"code_module": "string", "code_presentation": "string", "id_student": "string", "cluster": int},
+def load_dashboard_data(data_dir: Path = DATA_DIR) -> DashboardData:
+    """Load and check the packaged outputs before the UI uses them."""
+    assignments = pd.read_csv(
+        data_dir / "student_cluster_assignments.csv",
+        dtype={
+            "model_set": "string",
+            "code_module": "string",
+            "code_presentation": "string",
+            "id_student": "string",
+        },
     )
-    profiles = pd.read_csv(folder / "cluster_profiles.csv")
-    evaluation = pd.read_csv(folder / "k_evaluation.csv")
-    expected_count = run.get("student_course_records")
-    if len(students) != expected_count or len(students) != quality.get("student_course_records"):
-        raise ArtifactError("Student record counts do not match the saved run metadata.")
-    if students.duplicated(["code_module", "code_presentation", "id_student"]).any():
-        raise ArtifactError("Cluster assignments have duplicate student-course keys.")
-    counts = students["cluster"].value_counts().to_dict()
-    profile_counts = dict(zip(profiles["cluster"], profiles["student_course_records"]))
-    if counts != profile_counts or len(counts) != run.get("selected_k"):
-        raise ArtifactError("Cluster assignments and profiles have different group counts.")
-    if run.get("selected_k") not in set(evaluation["k"]):
-        raise ArtifactError("Selected K is absent from the K evaluation table.")
+    profiles = pd.read_csv(data_dir / "model_profiles.csv")
+    metrics = pd.read_csv(data_dir / "model_metrics.csv")
+    experiments = pd.read_csv(data_dir / "experiment_results.csv")
+    ranking = pd.read_csv(data_dir / "ranking.csv")
 
-    labels = {int(cluster): f"Cluster {cluster}" for cluster in counts}
-    if label_config and label_config.is_file():
-        configured = json.loads(label_config.read_text(encoding="utf-8"))
-        if (configured.get("input_features_sha256") == feature_hash
-                and configured.get("selected_k") == run.get("selected_k")):
-            labels.update({int(k): str(v) for k, v in configured.get("labels", {}).items() if int(k) in counts})
-    return students, profiles, evaluation, run, labels
+    required = {
+        "model_set", "code_module", "code_presentation", "id_student",
+        "cluster", "cluster_name", *FEATURES,
+    }
+    missing = required.difference(assignments.columns)
+    if missing:
+        raise ValueError(f"Assignment file is missing columns: {sorted(missing)}")
+    if set(assignments["model_set"].dropna()) != set(MODELS):
+        raise ValueError("Assignment file must contain Models A and B.")
+    if set(metrics["model_set"].dropna()) != set(MODELS):
+        raise ValueError("Metrics file must contain Models A and B.")
+    if set(profiles["model_set"].dropna()) != set(MODELS):
+        raise ValueError("Profiles file must contain Models A and B.")
+
+    keys = ["model_set", "code_module", "code_presentation", "id_student"]
+    if assignments[keys].isna().any().any():
+        raise ValueError("Assignment identifiers cannot be missing.")
+    if assignments.duplicated(keys).any():
+        raise ValueError("Assignment file has duplicate learner records within a model.")
+
+    for model in MODELS:
+        rows = assignments.loc[assignments["model_set"] == model]
+        profile_rows = profiles.loc[profiles["model_set"] == model]
+        metric = metrics.loc[metrics["model_set"] == model]
+        if len(metric) != 1 or len(profile_rows) != int(metric.iloc[0]["k"]):
+            raise ValueError(f"Model {model} has inconsistent metrics or profiles.")
+        if set(rows["cluster"]) != set(profile_rows["cluster"]):
+            raise ValueError(f"Model {model} has inconsistent cluster identifiers.")
+        counts = rows.groupby("cluster").size()
+        expected = profile_rows.set_index("cluster")["students"].astype(int)
+        if not counts.eq(expected.reindex(counts.index)).all():
+            raise ValueError(f"Model {model} profile counts do not match assignments.")
+        if rows["cluster_name"].isna().any():
+            raise ValueError(f"Model {model} has unnamed clusters.")
+
+    a_keys = set(map(tuple, assignments.loc[assignments["model_set"] == "A", keys[1:]].itertuples(index=False, name=None)))
+    b_keys = set(map(tuple, assignments.loc[assignments["model_set"] == "B", keys[1:]].itertuples(index=False, name=None)))
+    if a_keys != b_keys:
+        raise ValueError("Models A and B must cover the same learner records.")
+
+    return DashboardData(assignments, profiles, metrics, experiments, ranking)
 
 
-def summarize_selection(students: pd.DataFrame) -> pd.DataFrame:
-    """Describe only visible records; never refit clusters after filtering."""
-    if students.empty:
-        return pd.DataFrame()
-    values = students.copy()
-    opportunities = values["context_course_assessment_count"].replace(0, np.nan)
-    timed = values["assessment_timed_count"].replace(0, np.nan)
-    values["participation_rate"] = values["assessment_submitted_count"] / opportunities
-    values["late_rate"] = values["assessment_late_count"] / timed
-    values["has_score"] = values["assessment_mean_score"].notna().astype(float)
-    summary = values.groupby("cluster", sort=True).agg(
-        records=("id_student", "size"),
-        mean_clicks=("vle_clicks_during_course", "mean"),
-        mean_active_days=("vle_active_days_during_course", "mean"),
-        mean_participation=("participation_rate", "mean"),
-        mean_score=("assessment_mean_score", "mean"),
-        mean_late_rate=("late_rate", "mean"),
-        score_coverage=("has_score", "mean"),
-    ).reset_index()
-    summary["share"] = summary["records"] / len(values)
-    return summary
+def model_records(data: DashboardData, model: str) -> pd.DataFrame:
+    if model not in MODELS:
+        raise ValueError(f"Unknown model: {model}")
+    return data.assignments.loc[data.assignments["model_set"] == model]
+
+
+def filter_records(
+    rows: pd.DataFrame,
+    module: str = "All",
+    presentation: str = "All",
+    cluster: int | None = None,
+    student_query: str = "",
+) -> pd.DataFrame:
+    mask = pd.Series(True, index=rows.index)
+    if module != "All":
+        mask &= rows["code_module"].eq(module)
+    if presentation != "All":
+        mask &= rows["code_presentation"].eq(presentation)
+    if cluster is not None:
+        mask &= rows["cluster"].eq(cluster)
+    if student_query.strip():
+        mask &= rows["id_student"].str.contains(student_query.strip(), regex=False, na=False)
+    return rows.loc[mask]
+
+
+def cluster_summary(rows: pd.DataFrame, profiles: pd.DataFrame) -> pd.DataFrame:
+    """Summarize the current cohort, retaining zero-count clusters."""
+    base = profiles[["cluster", "cluster_name"]].sort_values("cluster").copy()
+    total = len(rows)
+    grouped = rows.groupby("cluster")
+    counts = grouped.size().rename("records")
+    means = grouped[list(FEATURES)].mean()
+    scored = grouped["avg_assessment_score"].count().rename("scored_records")
+    timed = grouped["late_submission_ratio"].count().rename("timed_records")
+    result = (
+        base.join(counts, on="cluster")
+        .join(means, on="cluster")
+        .join(scored, on="cluster")
+        .join(timed, on="cluster")
+    )
+    result["records"] = result["records"].fillna(0).astype(int)
+    result["scored_records"] = result["scored_records"].fillna(0).astype(int)
+    result["timed_records"] = result["timed_records"].fillna(0).astype(int)
+    result["percent"] = result["records"].div(total).mul(100) if total else 0.0
+    return result
+
+
+def standardized_profiles(all_rows: pd.DataFrame, cohort_rows: pd.DataFrame) -> pd.DataFrame:
+    """Use the full OULAD model's preprocessing baseline for a filtered cohort."""
+    matrix = all_rows[list(FEATURES)].astype(float).copy()
+    matrix = matrix.fillna(matrix.median())
+    for column in ("total_vle_clicks", "active_days"):
+        matrix[column] = np.log1p(matrix[column])
+    standard_deviation = matrix.std(ddof=0).replace(0, 1)
+    standardized = (matrix - matrix.mean()) / standard_deviation
+    selected = standardized.loc[cohort_rows.index]
+    return selected.groupby(cohort_rows["cluster"]).mean().reindex(
+        sorted(all_rows["cluster"].unique())
+    )
+
+
+def model_profile(data: DashboardData, model: str) -> pd.DataFrame:
+    return data.profiles.loc[data.profiles["model_set"] == model].sort_values("cluster")
+
+
+def model_metric(data: DashboardData, model: str) -> pd.Series:
+    return data.metrics.loc[data.metrics["model_set"] == model].iloc[0]

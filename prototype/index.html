@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Learner Behavior Analytics — UI prototype</title>
+    <meta name="description" content="Interactive design prototype for the OULAD learner behavior dashboard.">
+    <link rel="stylesheet" href="styles.css">
+    <script src="data.js" defer></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="Main navigation">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+          <div><strong>Learner<br>Analytics</strong><small>OULAD workspace</small></div>
+        </div>
+        <div class="nav-label">WORKSPACE</div>
+        <nav class="navigation" aria-label="Pages">
+          <button class="nav-item active" type="button" data-page="overview" aria-current="page"><span aria-hidden="true">▦</span> Overview</button>
+          <button class="nav-item" type="button" data-page="profiles"><span aria-hidden="true">◫</span> Cluster profiles</button>
+          <button class="nav-item" type="button" data-page="learners"><span aria-hidden="true">⌕</span> Learners</button>
+          <button class="nav-item" type="button" data-page="experiments"><span aria-hidden="true">◈</span> Experiments</button>
+          <button class="nav-item" type="button" data-page="about"><span aria-hidden="true">ⓘ</span> About the data</button>
+        </nav>
+        <div class="sidebar-bottom">
+          <div class="dataset-chip"><span class="dataset-dot" aria-hidden="true"></span> Historical OULAD dataset</div>
+          <p>Design prototype<br><span>For interface review</span></p>
+        </div>
+      </aside>
+
+      <div class="workspace">
+        <header class="topbar">
+          <div class="breadcrumb"><span>ANALYTICS</span><span aria-hidden="true">/</span><strong id="breadcrumbPage">OVERVIEW</strong></div>
+          <div class="top-actions">
+            <span class="top-data">32,593 learner records</span>
+            <button class="active-model-button" id="activeModelButton" type="button" aria-label="Open Experiments to choose a model"><span class="pulse" aria-hidden="true"></span><span id="activeModelText">Model A · 4 clusters</span></button>
+          </div>
+        </header>
+        <main id="pageContent" tabindex="-1"></main>
+      </div>
+    </div>
+  </body>
+</html>

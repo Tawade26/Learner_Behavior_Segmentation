@@ -1,0 +1,150 @@
+<div id="learner-wireframe">
+  <style>
+    #learner-wireframe { color-scheme: light dark; --ux-bg: light-dark(#f6f7f9,#12161c); --ux-panel: light-dark(#ffffff,#1b222b); --ux-ink: light-dark(#17212c,#eef2f5); --ux-muted: light-dark(#5f6c78,#aab6c1); --ux-line: light-dark(#dce2e8,#36414b); --ux-accent: light-dark(#255b8e,#8bb8e2); --ux-soft: light-dark(#e8f0f7,#233647); color: var(--ux-ink); font-family: system-ui, sans-serif; }
+    #learner-wireframe * { box-sizing: border-box; }
+    #learner-wireframe .shell { display: grid; grid-template-columns: 190px minmax(0,1fr); min-height: 590px; background: var(--ux-bg); border: 1px solid var(--ux-line); border-radius: 12px; overflow: hidden; }
+    #learner-wireframe aside { background: var(--ux-panel); border-right: 1px solid var(--ux-line); padding: 20px 12px; }
+    #learner-wireframe .brand { font-weight: 700; line-height: 1.25; margin: 0 8px 24px; }
+    #learner-wireframe .nav { display: grid; gap: 4px; }
+    #learner-wireframe button { font: inherit; }
+    #learner-wireframe .nav button { text-align: left; border: 0; background: transparent; color: var(--ux-muted); padding: 10px 12px; border-radius: 7px; }
+    #learner-wireframe .nav button[aria-current="page"] { background: var(--ux-soft); color: var(--ux-ink); font-weight: 600; }
+    #learner-wireframe .main { min-width: 0; }
+    #learner-wireframe header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 22px; background: var(--ux-panel); border-bottom: 1px solid var(--ux-line); }
+    #learner-wireframe .head-title { font-weight: 600; }
+    #learner-wireframe .model-badge { border: 1px solid var(--ux-line); background: var(--ux-soft); color: var(--ux-ink); border-radius: 20px; padding: 6px 12px; }
+    #learner-wireframe .content { padding: 24px; display: grid; gap: 20px; }
+    #learner-wireframe h2 { margin: 0 0 4px; font-size: 1.4em; }
+    #learner-wireframe h3 { margin: 0 0 12px; font-size: 1em; }
+    #learner-wireframe p { margin: 0; color: var(--ux-muted); }
+    #learner-wireframe .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    #learner-wireframe .filter, #learner-wireframe .box { border: 1px solid var(--ux-line); background: var(--ux-panel); border-radius: 8px; padding: 10px 14px; }
+    #learner-wireframe .filter { color: var(--ux-muted); min-width: 132px; }
+    #learner-wireframe .stats { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+    #learner-wireframe .stat-label { color: var(--ux-muted); font-size: .85em; }
+    #learner-wireframe .stat-number { font-size: 1.45em; font-weight: 650; margin-top: 4px; }
+    #learner-wireframe .two-col { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; }
+    #learner-wireframe .bar-row { display: grid; grid-template-columns: minmax(125px,1.2fr) minmax(90px,2fr) 62px; gap: 10px; align-items: center; margin: 10px 0; font-size: .88em; }
+    #learner-wireframe .track { height: 12px; background: var(--ux-soft); border-radius: 6px; overflow: hidden; }
+    #learner-wireframe .fill { height: 100%; background: var(--ux-accent); border-radius: 6px; }
+    #learner-wireframe .num { text-align: right; font-variant-numeric: tabular-nums; }
+    #learner-wireframe .model-options { display: flex; flex-wrap: wrap; gap: 8px; }
+    #learner-wireframe .model-options button { padding: 10px 15px; border: 1px solid var(--ux-line); border-radius: 8px; background: var(--ux-panel); color: var(--ux-ink); }
+    #learner-wireframe .model-options button[aria-pressed="true"] { background: var(--ux-soft); border-color: var(--ux-accent); font-weight: 650; }
+    #learner-wireframe .metric-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 9px; }
+    #learner-wireframe .metric-grid .box { min-width: 0; }
+    #learner-wireframe .metric-grid strong { display: block; margin-top: 5px; font-size: 1.15em; font-variant-numeric: tabular-nums; }
+    #learner-wireframe table { border-collapse: collapse; width: 100%; font-size: .88em; }
+    #learner-wireframe th, #learner-wireframe td { border-bottom: 1px solid var(--ux-line); padding: 8px 6px; text-align: left; }
+    #learner-wireframe th { color: var(--ux-muted); font-weight: 600; }
+    #learner-wireframe .table-scroll { overflow-x: auto; }
+    #learner-wireframe .heat { display: grid; grid-template-columns: 1fr repeat(5, 28px); gap: 5px; align-items: center; font-size: .78em; }
+    #learner-wireframe .heat span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #learner-wireframe .heat i { height: 20px; border-radius: 3px; background: var(--ux-soft); }
+    #learner-wireframe .heat i.strong { background: var(--ux-accent); }
+    #learner-wireframe .note { color: var(--ux-muted); font-size: .85em; }
+    #learner-wireframe [hidden] { display: none !important; }
+    @media (max-width: 700px) { #learner-wireframe .shell { display: block; } #learner-wireframe aside { border-right: 0; border-bottom: 1px solid var(--ux-line); padding: 10px; } #learner-wireframe .brand { margin: 0 8px 8px; } #learner-wireframe .nav { display: flex; flex-wrap: wrap; } #learner-wireframe .nav button { padding: 7px 9px; } #learner-wireframe .content { padding: 16px; } #learner-wireframe .two-col, #learner-wireframe .stats { grid-template-columns: 1fr; } #learner-wireframe .metric-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+    @media (max-width: 430px) { #learner-wireframe .metric-grid { grid-template-columns: 1fr; } #learner-wireframe .bar-row { grid-template-columns: minmax(100px,1fr) minmax(65px,1fr) 48px; } }
+  </style>
+  <div class="shell">
+    <aside>
+      <div class="brand">Learner Behavior<br>Analytics</div>
+      <nav class="nav" aria-label="Dashboard pages">
+        <button type="button" data-page="overview" aria-current="page">Overview</button>
+        <button type="button" data-page="profiles">Cluster profiles</button>
+        <button type="button" data-page="learners">Learners</button>
+        <button type="button" data-page="experiments">Experiments</button>
+        <button type="button" data-page="about">About the data</button>
+      </nav>
+    </aside>
+    <div class="main">
+      <header><span class="head-title">OULAD learner behavior dashboard</span><button type="button" class="model-badge" id="wf-model-badge">Active: Model A</button></header>
+      <main class="content">
+        <section data-panel="overview">
+          <h2>Overview</h2><p>How learner behavior groups are distributed.</p>
+          <div class="row" style="margin-top:18px"><span class="filter">Module: All ▾</span><span class="filter">Presentation: All ▾</span></div>
+          <div class="stats" style="margin-top:14px"><div class="box"><div class="stat-label">Learner records</div><div class="stat-number">32,593</div></div><div class="box"><div class="stat-label">Profiles</div><div class="stat-number" data-cluster-count>4</div></div><div class="box"><div class="stat-label">Active model</div><div class="stat-number" data-model-letter>A</div></div></div>
+          <div class="box" style="margin-top:14px"><h3>Cluster distribution</h3><div data-bars></div></div>
+          <p class="note" style="margin-top:12px">Each record represents one student in one module presentation. Group names describe recorded behavior.</p>
+        </section>
+        <section data-panel="profiles" hidden>
+          <h2>Cluster profiles</h2><p>Compare behavior in original units and across groups.</p>
+          <div class="row" style="margin-top:18px"><span class="filter">Module: All ▾</span><span class="filter">Presentation: All ▾</span><span class="filter">Profile: All ▾</span></div>
+          <div class="two-col" style="margin-top:14px"><div class="box"><h3>Profile summaries</h3><div data-profile-list></div></div><div class="box"><h3>Feature heatmap layout</h3><p class="note">Schematic cells only; actual feature values will appear in the dashboard.</p><div class="heat" data-heat style="margin-top:14px"></div></div></div>
+        </section>
+        <section data-panel="learners" hidden>
+          <h2>Learner records</h2><p>Inspect the group assigned to each student-module-presentation record.</p>
+          <div class="row" style="margin-top:18px"><span class="filter">Module: All ▾</span><span class="filter">Presentation: All ▾</span><span class="filter">Profile: All ▾</span><span class="filter">Student ID: Search</span></div>
+          <div class="box table-scroll" style="margin-top:14px"><table><thead><tr><th>Student ID</th><th>Module</th><th>Presentation</th><th>Profile</th><th>Clicks</th><th>Active days</th></tr></thead><tbody><tr><td>11391</td><td>AAA</td><td>2013J</td><td data-sample-name>Highly Active and On Time</td><td>934</td><td>40</td></tr><tr><td>28400</td><td>AAA</td><td>2013J</td><td data-sample-name-2>Active but Frequently Late</td><td>1,435</td><td>80</td></tr></tbody></table></div>
+          <p class="note" style="margin-top:12px">Wireframe preview. The finished table will use the full selected-model assignments.</p>
+        </section>
+        <section data-panel="experiments" hidden>
+          <h2>Experiments</h2><p>Inspect the selected clustering model and compare the two options.</p>
+          <div class="model-options" role="group" aria-label="Select experiment model" style="margin-top:18px"><button type="button" data-model="A" aria-pressed="true">Model A · 4 clusters</button><button type="button" data-model="B" aria-pressed="false">Model B · 3 clusters</button></div>
+          <p class="note" style="margin-top:10px">Both models use the same five-feature compact set. Model A is the default.</p>
+          <div class="metric-grid" style="margin-top:14px"><div class="box"><span class="stat-label">Silhouette ↑</span><strong data-sil>0.376</strong></div><div class="box"><span class="stat-label">Davies–Bouldin ↓</span><strong data-db>1.121</strong></div><div class="box"><span class="stat-label">Seed stability ↑</span><strong data-ari>0.998</strong></div><div class="box"><span class="stat-label">Smallest cluster</span><strong data-min>12.1%</strong></div></div>
+          <div class="two-col" style="margin-top:14px"><div class="box"><h3>Cluster sizes</h3><div data-experiment-bars></div></div><div class="box"><h3>Profile heatmap layout</h3><p class="note">Schematic cells only; actual feature values will appear in the dashboard.</p><div class="heat" data-experiment-heat style="margin-top:14px"></div></div></div>
+          <div class="box table-scroll" style="margin-top:14px"><h3>Model comparison</h3><table><thead><tr><th>Metric</th><th>Model A</th><th>Model B</th></tr></thead><tbody><tr><td>Clusters</td><td>4</td><td>3</td></tr><tr><td>Silhouette</td><td>0.376</td><td>0.405</td></tr><tr><td>Davies–Bouldin</td><td>1.121</td><td>1.138</td></tr><tr><td>Smallest cluster</td><td>12.1%</td><td>22.3%</td></tr></tbody></table></div>
+        </section>
+        <section data-panel="about" hidden><h2>About the data</h2><p>How to understand the source, features, and group labels.</p><div class="two-col" style="margin-top:18px"><div class="box"><h3>Data source</h3><p>Historical OULAD student activity and assessment records.</p></div><div class="box"><h3>Record definition</h3><p>One student in one module presentation.</p></div><div class="box"><h3>Features</h3><p>VLE clicks, active days, submission rate, average assessment score, and late submission ratio.</p></div><div class="box"><h3>Interpretation</h3><p>Groups describe recorded behavior. They do not measure ability or motivation.</p></div></div></section>
+      </main>
+    </div>
+  </div>
+  <script>
+    (() => {
+      const root = document.getElementById('learner-wireframe');
+      const models = {
+        A: { names: ['Minimal Recorded Engagement','Highly Active and On Time','Active but Frequently Late','Low Completion and Frequently Late'], counts: [8071,12418,8153,3951], sil:'0.376', db:'1.121', ari:'0.998', min:'12.1%' },
+        B: { names: ['Minimal Recorded Engagement','Consistent Active Achievers','Frequently Late and Needs Support'], counts: [8476,16865,7252], sil:'0.405', db:'1.138', ari:'0.995', min:'22.3%' }
+      };
+      let model = 'A';
+      function drawBars(container, data) {
+        const max = Math.max(...data.counts);
+        container.replaceChildren();
+        data.names.forEach((name, i) => {
+          const row = document.createElement('div'); row.className = 'bar-row';
+          const label = document.createElement('span'); label.textContent = name;
+          const track = document.createElement('div'); track.className = 'track';
+          const fill = document.createElement('div'); fill.className = 'fill'; fill.style.width = `${data.counts[i] / max * 100}%`; track.append(fill);
+          const num = document.createElement('span'); num.className = 'num'; num.textContent = `${(data.counts[i] / 32593 * 100).toFixed(1)}%`;
+          row.append(label, track, num); container.append(row);
+        });
+      }
+      function drawHeat(container, data) {
+        container.replaceChildren();
+        data.names.forEach((name, i) => {
+          const label = document.createElement('span'); label.textContent = name; label.title = name; container.append(label);
+          for (let j=0; j<5; j++) { const cell = document.createElement('i'); if ((i+j)%3===0) cell.className='strong'; cell.setAttribute('aria-hidden','true'); container.append(cell); }
+        });
+      }
+      function renderModel() {
+        const data = models[model];
+        root.querySelector('#wf-model-badge').textContent = `Active: Model ${model}`;
+        root.querySelector('[data-cluster-count]').textContent = data.counts.length;
+        root.querySelector('[data-model-letter]').textContent = model;
+        root.querySelector('[data-sil]').textContent = data.sil;
+        root.querySelector('[data-db]').textContent = data.db;
+        root.querySelector('[data-ari]').textContent = data.ari;
+        root.querySelector('[data-min]').textContent = data.min;
+        root.querySelectorAll('[data-model]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.model === model)));
+        drawBars(root.querySelector('[data-bars]'), data);
+        drawBars(root.querySelector('[data-experiment-bars]'), data);
+        drawHeat(root.querySelector('[data-heat]'), data);
+        drawHeat(root.querySelector('[data-experiment-heat]'), data);
+        const list = root.querySelector('[data-profile-list]'); list.replaceChildren();
+        data.names.forEach((name,i) => { const p=document.createElement('p'); p.style.margin='9px 0'; p.textContent=`${name} · ${data.counts[i].toLocaleString()} records`; list.append(p); });
+        root.querySelector('[data-sample-name]').textContent = model === 'A' ? 'Highly Active and On Time' : 'Consistent Active Achievers';
+        root.querySelector('[data-sample-name-2]').textContent = model === 'A' ? 'Active but Frequently Late' : 'Consistent Active Achievers';
+      }
+      function showPage(page) {
+        root.querySelectorAll('[data-panel]').forEach(p => p.hidden = p.dataset.panel !== page);
+        root.querySelectorAll('[data-page]').forEach(b => { if (b.dataset.page === page) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
+      }
+      root.querySelectorAll('[data-page]').forEach(b => b.addEventListener('click', () => showPage(b.dataset.page)));
+      root.querySelectorAll('[data-model]').forEach(b => b.addEventListener('click', () => { model = b.dataset.model; renderModel(); }));
+      root.querySelector('#wf-model-badge').addEventListener('click', () => showPage('experiments'));
+      renderModel();
+    })();
+  </script>
+</div>
