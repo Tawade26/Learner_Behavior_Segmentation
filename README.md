@@ -23,7 +23,7 @@ If `.venv` is absent, create it first with `python -m venv .venv`. The dashboard
 
 ## UI design prototype
 
-Open `prototype/index.html` in a browser to review a standalone, clickable design direction for the five pages. It is separate from the Streamlit app and uses compact summaries plus sample learner rows from the saved OULAD results. See `prototype/README.md` for details.
+The Streamlit app now uses the prototype's dark sidebar, light dashboard canvas, teal accents, cards, and page layouts. Its shared styling lives in `styles.css`. Open `prototype/index.html` to review the standalone, clickable design reference; see `prototype/README.md` for details.
 
 Model A is the four-cluster default. Model B has three clusters. The selector is on **Experiments** and remains active across pages for the current session. A new session begins with Model A. Both models use the compact feature set: total VLE clicks, active days, assessment submission rate, average assessment score, and late submission ratio.
 

@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import math
+from html import escape
+from pathlib import Path
+from textwrap import dedent
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -30,26 +33,13 @@ st.set_page_config(
 )
 
 st.markdown(
-    """
-    <style>
-      .block-container { padding-top: 1.7rem; padding-bottom: 3rem; max-width: 1320px; }
-      [data-testid="stSidebar"] { border-right: 1px solid #e7ecf1; }
-      .app-eyebrow { color: #317e93; font-size: .77rem; font-weight: 700;
-        letter-spacing: .09em; text-transform: uppercase; margin-bottom: .2rem; }
-      .app-subtitle { color: #5a6875; margin-top: -.45rem; margin-bottom: 1rem; }
-      .active-model { display: inline-block; padding: .3rem .7rem; border-radius: 100px;
-        background: #e7f3f5; color: #175d6e; font-size: .82rem; font-weight: 700; }
-      .section-note { color: #5a6875; font-size: .9rem; }
-      div[data-testid="stMetric"] { background: #f8fafb; border: 1px solid #e7ecf1;
-        border-radius: 12px; padding: .8rem 1rem; }
-      div[data-testid="stMetricLabel"] { color: #526171; }
-    </style>
-    """,
+    f"<style>{(Path(__file__).resolve().parent / 'styles.css').read_text(encoding='utf-8')}</style>",
     unsafe_allow_html=True,
 )
 
 PAGE_NAMES = ["Overview", "Cluster profiles", "Learners", "Experiments", "About the data"]
-COLORS = ["#2a7183", "#d18a39", "#7762a5", "#63a27a"]
+NAV_ICONS = ["▦", "◫", "⌕", "◈", "ⓘ"]
+COLORS = ["#177c86", "#e3a04d", "#7c80b9", "#75a78c"]
 DESCRIPTIONS = {
     "A": {
         0: "Very little recorded VLE activity and few submitted assessments.",
@@ -70,58 +60,102 @@ def get_data():
     return load_dashboard_data()
 
 
-def page_header(title: str, subtitle: str, model: str) -> None:
-    st.markdown('<div class="app-eyebrow">OULAD · learner behavior analytics</div>', unsafe_allow_html=True)
-    st.title(title)
-    st.markdown(f'<div class="app-subtitle">{subtitle}</div>', unsafe_allow_html=True)
-    st.markdown(f'<span class="active-model">Active: Model {model}</span>', unsafe_allow_html=True)
-    st.write("")
+def page_header(title: str, headline: str, subtitle: str, model: str, data) -> None:
+    cluster_count = int(model_metric(data, model)["k"])
+    total = len(model_records(data, model))
+    st.markdown(
+        dedent(f"""
+        <div class="ui-topbar">
+          <div class="ui-breadcrumb"><span>ANALYTICS</span><span>/</span><strong>{escape(title.upper())}</strong></div>
+          <div class="ui-topbar-right"><span class="ui-topbar-count">{total:,} learner records</span>
+            <span class="ui-model-pill">Model {model} · {cluster_count} clusters</span></div>
+        </div>
+        <div class="ui-page-top"><div><p class="ui-eyebrow">{escape(title)}</p>
+          <h1>{escape(headline)}</h1><p class="ui-page-lead">{escape(subtitle)}</p></div>
+          <span class="ui-context-pill">OULAD · historical data</span></div>
+        """),
+        unsafe_allow_html=True,
+    )
 
 
 def cohort_controls(all_rows: pd.DataFrame, key: str) -> pd.DataFrame:
     """Filter a page's view without changing its trained model assignments."""
     module_options = ["All", *sorted(all_rows["code_module"].unique())]
-    left, middle, right = st.columns([1, 1, 1.2])
-    module = left.selectbox("Module", module_options, key=f"{key}_module")
-    relevant = all_rows if module == "All" else all_rows.loc[all_rows["code_module"] == module]
-    presentation_options = ["All", *sorted(relevant["code_presentation"].unique())]
-    presentation_key = f"{key}_presentation"
-    if st.session_state.get(presentation_key, "All") not in presentation_options:
-        st.session_state[presentation_key] = "All"
-    presentation = middle.selectbox("Presentation", presentation_options, key=presentation_key)
-    rows = filter_records(all_rows, module, presentation)
-    right.metric("Records in view", f"{len(rows):,}")
-    st.caption("Filters change the displayed cohort. Each record keeps its saved model assignment.")
+    with st.container(border=True):
+        intro, left, middle, right = st.columns([1.05, 1, 1, 1.05], vertical_alignment="center")
+        intro.markdown(
+            '<div class="ui-filter-intro"><strong>Filter the cohort</strong><span>Assignments stay fixed</span></div>',
+            unsafe_allow_html=True,
+        )
+        module = left.selectbox("Module", module_options, key=f"{key}_module")
+        relevant = all_rows if module == "All" else all_rows.loc[all_rows["code_module"] == module]
+        presentation_options = ["All", *sorted(relevant["code_presentation"].unique())]
+        presentation_key = f"{key}_presentation"
+        if st.session_state.get(presentation_key, "All") not in presentation_options:
+            st.session_state[presentation_key] = "All"
+        presentation = middle.selectbox("Presentation", presentation_options, key=presentation_key)
+        rows = filter_records(all_rows, module, presentation)
+        right.markdown(
+            f'<div class="ui-filter-count">{len(rows):,} records in view</div>',
+            unsafe_allow_html=True,
+        )
+    st.write("")
     return rows
 
 
-def distribution_chart(summary: pd.DataFrame, title: str = "Cluster distribution") -> go.Figure:
-    colors = [COLORS[int(cluster) % len(COLORS)] for cluster in summary["cluster"]]
-    fig = go.Figure(
-        go.Bar(
-            x=summary["records"],
-            y=summary["cluster_name"],
-            orientation="h",
-            marker_color=colors,
-            text=[f"{value:.1f}%" for value in summary["percent"]],
-            textposition="outside",
-            customdata=summary["percent"],
-            hovertemplate="%{y}<br>%{x:,} records (%{customdata:.1f}%)<extra></extra>",
+def section_heading(title: str, detail: str = "") -> None:
+    secondary = f"<small>{escape(detail)}</small>" if detail else ""
+    st.markdown(
+        f'<div class="ui-section-heading">{escape(title)}{secondary}</div>',
+        unsafe_allow_html=True,
+    )
+
+
+def display_number(value: float, digits: int = 1) -> str:
+    return f"{value:,.{digits}f}" if pd.notna(value) else "—"
+
+
+def display_percent(value: float) -> str:
+    return f"{value * 100:.1f}%" if pd.notna(value) else "—"
+
+
+def distribution_panel(summary: pd.DataFrame, model: str, title: str, detail: str) -> None:
+    maximum = max(int(summary["records"].max()), 1)
+    bars = []
+    for _, row in summary.iterrows():
+        cluster = int(row["cluster"])
+        bars.append(
+            f'<div><div class="ui-bar-title"><strong>{escape(str(row["cluster_name"]))}</strong>'
+            f'<span>{int(row["records"]):,} · {row["percent"]:.1f}%</span></div>'
+            f'<div class="ui-bar-track"><span class="ui-bar-fill" '
+            f'style="--cluster-color:{COLORS[cluster % len(COLORS)]};'
+            f'width:{int(row["records"]) / maximum * 100:.1f}%"></span></div></div>'
         )
+    st.markdown(
+        f'<section class="ui-card"><div class="ui-card-head"><div><h2>{escape(title)}</h2>'
+        f'<p>{escape(detail)}</p></div><span class="ui-panel-tag">MODEL {model}</span></div>'
+        f'<div class="ui-distribution">{"".join(bars)}</div></section>',
+        unsafe_allow_html=True,
     )
-    max_records = max(int(summary["records"].max()), 1)
-    fig.update_layout(
-        title=title,
-        height=max(290, 105 + 58 * len(summary)),
-        margin=dict(l=15, r=65, t=55, b=40),
-        plot_bgcolor="white",
-        paper_bgcolor="white",
-        font=dict(color="#25313d"),
-        xaxis=dict(title="Learner records", range=[0, max_records * 1.23], gridcolor="#e7ecf1"),
-        yaxis=dict(title=None, autorange="reversed", automargin=True),
-        showlegend=False,
+
+
+def profile_glance_panel(summary: pd.DataFrame, model: str) -> None:
+    items = []
+    for _, row in summary.iterrows():
+        cluster = int(row["cluster"])
+        items.append(
+            f'<div class="ui-glance-row"><span class="ui-cluster-dot" '
+            f'style="--cluster-color:{COLORS[cluster % len(COLORS)]}"></span><div>'
+            f'<strong>{escape(str(row["cluster_name"]))}</strong>'
+            f'<p>{escape(DESCRIPTIONS[model][cluster])}</p></div>'
+            f'<b>{row["percent"]:.1f}%</b></div>'
+        )
+    st.markdown(
+        '<section class="ui-card"><div class="ui-card-head"><div><h2>Profiles at a glance</h2>'
+        '<p>Names describe recorded behavior</p></div></div>'
+        f'<div class="ui-glance">{"".join(items)}</div></section>',
+        unsafe_allow_html=True,
     )
-    return fig
 
 
 def comparison_chart(summary: pd.DataFrame, feature: str) -> go.Figure:
@@ -140,12 +174,11 @@ def comparison_chart(summary: pd.DataFrame, feature: str) -> go.Figure:
         )
     )
     fig.update_layout(
-        title=f"Average {FEATURE_LABELS[feature].lower()} by cluster",
-        height=400,
-        margin=dict(l=10, r=20, t=55, b=95),
+        height=350,
+        margin=dict(l=10, r=20, t=20, b=95),
         plot_bgcolor="white",
         paper_bgcolor="white",
-        font=dict(color="#25313d"),
+        font=dict(color="#182b36"),
         xaxis=dict(title=None, tickangle=-22, automargin=True),
         yaxis=dict(title=f"{FEATURE_LABELS[feature]} {units}".strip(), gridcolor="#e7ecf1"),
         showlegend=False,
@@ -163,17 +196,16 @@ def heatmap_chart(zscores: pd.DataFrame, profiles: pd.DataFrame) -> go.Figure:
             zmin=-2,
             zmax=2,
             zmid=0,
-            colorscale="RdBu",
+            colorscale=[[0, "#e3a04d"], [0.5, "#f4f7f8"], [1, "#177c86"]],
             colorbar=dict(title="Z-score"),
             hovertemplate="%{y}<br>%{x}: %{z:.2f}<extra></extra>",
         )
     )
     fig.update_layout(
-        title="Behavior profile relative to all OULAD records",
-        height=max(350, 180 + len(profiles) * 55),
-        margin=dict(l=10, r=10, t=55, b=105),
+        height=max(330, 160 + len(profiles) * 55),
+        margin=dict(l=10, r=10, t=20, b=105),
         paper_bgcolor="white",
-        font=dict(color="#25313d"),
+        font=dict(color="#182b36"),
         xaxis=dict(tickangle=-35, automargin=True),
         yaxis=dict(autorange="reversed", automargin=True),
     )
@@ -202,7 +234,13 @@ def summary_table(summary: pd.DataFrame) -> pd.DataFrame:
 
 
 def overview(data, model: str) -> None:
-    page_header("Overview", "A clear view of the learner behavior groups in OULAD.", model)
+    page_header(
+        "Overview",
+        "Understand how learners engage",
+        "A clear starting point for exploring behavior groups in the historical VLE dataset.",
+        model,
+        data,
+    )
     all_rows = model_records(data, model)
     rows = cohort_controls(all_rows, "overview")
     if rows.empty:
@@ -211,24 +249,45 @@ def overview(data, model: str) -> None:
     profiles = model_profile(data, model)
     summary = cluster_summary(rows, profiles)
 
-    first, second, third = st.columns(3)
+    first, second, third, fourth = st.columns(4)
     first.metric("Learner records", f"{len(rows):,}")
     second.metric("Behavior profiles", len(profiles))
     third.metric("Module presentations", rows[["code_module", "code_presentation"]].drop_duplicates().shape[0])
+    fourth.metric("Silhouette score", f"{model_metric(data, model)['silhouette']:.3f}")
 
-    st.plotly_chart(distribution_chart(summary), width="stretch")
-    st.subheader("Group summaries")
-    for _, group in summary.iterrows():
-        with st.container(border=True):
-            left, right = st.columns([3, 1])
-            left.markdown(f"**{group['cluster_name']}**")
-            left.write(DESCRIPTIONS[model][int(group["cluster"])])
-            right.metric("Records", f"{int(group['records']):,}", f"{group['percent']:.1f}% of view", delta_color="off")
-    st.caption("Profiles describe observed activity and submissions. They do not measure ability or motivation.")
+    st.write("")
+    left, right = st.columns([1.4, .9], gap="medium")
+    with left:
+        distribution_panel(summary, model, "Cluster distribution", "Number and share of learner records per profile")
+    with right:
+        profile_glance_panel(summary, model)
+    st.write("")
+    left, right = st.columns([1, 1], gap="medium")
+    with left:
+        st.markdown(
+            '<div class="ui-card"><div class="ui-card-head"><div><h2>How to explore</h2>'
+            '<p>Move from the big picture to a record</p></div></div>'
+            '<div class="ui-steps"><div class="ui-step"><strong>Compare groups</strong><span>Cluster profiles</span></div>'
+            '<div class="ui-step"><strong>Inspect records</strong><span>Learners</span></div>'
+            '<div class="ui-step"><strong>Review quality</strong><span>Experiments</span></div></div></div>',
+            unsafe_allow_html=True,
+        )
+    with right:
+        st.markdown(
+            '<div class="ui-note"><strong>Interpretation note.</strong> These groups summarize observed '
+            "activity and assessment behavior. They do not diagnose ability or explain a learner's circumstances.</div>",
+            unsafe_allow_html=True,
+        )
 
 
 def cluster_profiles_page(data, model: str) -> None:
-    page_header("Cluster profiles", "See how the behavior groups differ in their original feature values.", model)
+    page_header(
+        "Cluster profiles",
+        "See what makes each group distinct",
+        "Compare engagement, completion, assessment scores, and submission timing.",
+        model,
+        data,
+    )
     all_rows = model_records(data, model)
     rows = cohort_controls(all_rows, "profiles")
     if rows.empty:
@@ -238,116 +297,154 @@ def cluster_profiles_page(data, model: str) -> None:
     summary = cluster_summary(rows, profiles)
     cluster_ids = profiles["cluster"].astype(int).tolist()
     names = profiles.set_index("cluster")["cluster_name"].to_dict()
-    selected = st.selectbox("Focus on a profile", cluster_ids, format_func=lambda c: names[c])
+    if st.session_state.get("profile_focus", cluster_ids[0]) not in cluster_ids:
+        st.session_state.profile_focus = cluster_ids[0]
+    picker, detail = st.columns([.82, 2.18], gap="medium")
+    with picker:
+        with st.container(border=True):
+            st.markdown('<div class="ui-nav-label" style="color:#60727d">BEHAVIOR PROFILES</div>', unsafe_allow_html=True)
+            selected = st.radio(
+                "Focus on a profile",
+                cluster_ids,
+                format_func=lambda c: names[c],
+                key="profile_focus",
+                label_visibility="collapsed",
+            )
     focused = summary.loc[summary["cluster"] == selected].iloc[0]
+    with detail:
+        st.markdown(
+            f'<section class="ui-card ui-profile-detail"><div class="ui-profile-top"><div>'
+            f'<span class="ui-profile-index">CLUSTER {selected + 1} · MODEL {model}</span>'
+            f'<h2>{escape(str(focused["cluster_name"]))}</h2>'
+            f'<p>{escape(DESCRIPTIONS[model][selected])}</p></div>'
+            f'<div class="ui-profile-share">{focused["percent"]:.1f}%<small>of current cohort</small></div></div>'
+            '<div class="ui-detail-metrics">'
+            f'<div><span>Average VLE clicks</span><strong>{display_number(focused["total_vle_clicks"], 0)}</strong></div>'
+            f'<div><span>Average active days</span><strong>{display_number(focused["active_days"])}</strong></div>'
+            f'<div><span>Submission rate</span><strong>{display_percent(focused["assessment_submission_rate"])}</strong></div>'
+            '</div></section>',
+            unsafe_allow_html=True,
+        )
 
-    with st.container(border=True):
-        st.subheader(focused["cluster_name"])
-        st.write(DESCRIPTIONS[model][selected])
-        one, two, three, four = st.columns(4)
-        one.metric("Records in view", f"{int(focused['records']):,}")
-        two.metric("Share of view", f"{focused['percent']:.1f}%")
-        three.metric("Average active days", f"{focused['active_days']:.1f}" if pd.notna(focused["active_days"]) else "—")
-        four.metric("Average submission rate", f"{focused['assessment_submission_rate'] * 100:.1f}%" if pd.notna(focused["assessment_submission_rate"]) else "—")
-
-    feature = st.selectbox("Compare clusters by feature", FEATURES, format_func=lambda c: FEATURE_LABELS[c])
-    st.plotly_chart(comparison_chart(summary, feature), width="stretch")
-    if feature == "avg_assessment_score":
-        st.caption("Average score uses records with a recorded assessment score. The count appears in the table below.")
-    if feature == "late_submission_ratio":
-        st.caption("Average late ratio uses records with submission timing. The count appears in the table below.")
-
+    st.write("")
+    compare, heatmap = st.columns([1, 1], gap="medium")
+    with compare:
+        with st.container(border=True):
+            section_heading("Compare a feature", "Original values across all profiles")
+            feature = st.selectbox("Feature", FEATURES, format_func=lambda c: FEATURE_LABELS[c])
+            st.plotly_chart(comparison_chart(summary, feature), width="stretch")
+            if feature == "avg_assessment_score":
+                st.caption("Only records with scores contribute to this average.")
+            if feature == "late_submission_ratio":
+                st.caption("Only records with submission timing contribute to this average.")
     zscores = standardized_profiles(all_rows, rows)
-    st.plotly_chart(heatmap_chart(zscores, profiles), width="stretch")
-    st.caption("Z-scores compare each group with the full OULAD model population, even when the view is filtered.")
-    st.subheader("Exact profile values")
+    with heatmap:
+        with st.container(border=True):
+            section_heading("Behavior heatmap", "Z-scores relative to all OULAD records")
+            st.plotly_chart(heatmap_chart(zscores, profiles), width="stretch")
+            st.caption("The full OULAD population sets the baseline, even when the view is filtered.")
+
+    section_heading("Exact profile values", "Score and timing means exclude missing values")
     st.dataframe(summary_table(summary), hide_index=True, width="stretch")
-    st.caption("Score and lateness averages exclude records without those values; check their record counts before comparing groups.")
+    st.caption("Check records with scores and records with timing before comparing those averages.")
 
 
 def learners_page(data, model: str) -> None:
-    page_header("Learner records", "Find a student-module-presentation record and inspect its saved profile.", model)
+    page_header(
+        "Learners",
+        "Inspect a learner record",
+        "Review the behaviors behind an anonymized student's assigned profile.",
+        model,
+        data,
+    )
     all_rows = model_records(data, model)
     rows = cohort_controls(all_rows, "learners")
     profiles = model_profile(data, model)
     names = profiles.set_index("cluster")["cluster_name"].to_dict()
-    left, right = st.columns([1, 2])
-    cluster_options = [None, *profiles["cluster"].astype(int).tolist()]
-    selected_cluster = left.selectbox(
-        "Profile",
-        cluster_options,
-        format_func=lambda c: "All" if c is None else names[c],
-        key="learner_cluster",
-    )
-    student_query = right.text_input("Student ID contains", key="learner_query", placeholder="Enter an anonymized ID")
-    rows = filter_records(rows, cluster=selected_cluster, student_query=student_query)
-    st.caption(f"{len(rows):,} matching records. Student IDs are the anonymized identifiers in OULAD.")
-    if rows.empty:
-        st.info("No learner records match these filters.")
-        return
-
-    sort_options = {
-        "Student ID": "id_student",
-        "Module": "code_module",
-        "Presentation": "code_presentation",
-        "Profile": "cluster_name",
-        "VLE clicks": "total_vle_clicks",
-        "Active days": "active_days",
-    }
-    sort_col, ascending_col, size_col, page_col = st.columns([1.5, .8, .8, .7])
-    sort_label = sort_col.selectbox("Sort by", list(sort_options), key="learner_sort")
-    ascending = ascending_col.checkbox("Ascending", value=True, key="learner_ascending")
-    page_size = size_col.selectbox("Rows per page", [25, 50, 100], key="learner_size")
-    number_of_pages = max(1, math.ceil(len(rows) / page_size))
-    if st.session_state.get("learner_page", 1) > number_of_pages:
-        st.session_state["learner_page"] = 1
-    page = page_col.number_input("Page", min_value=1, max_value=number_of_pages, step=1, key="learner_page")
-    ordered = rows.sort_values(sort_options[sort_label], ascending=ascending, kind="stable")
-    shown = ordered.iloc[(page - 1) * page_size : page * page_size].copy()
-    display = shown[
-        ["id_student", "code_module", "code_presentation", "cluster_name", *FEATURES]
-    ].rename(
-        columns={
-            "id_student": "Student ID",
-            "code_module": "Module",
-            "code_presentation": "Presentation",
-            "cluster_name": "Profile",
-            "total_vle_clicks": "VLE clicks",
-            "active_days": "Active days",
-            "assessment_submission_rate": "Submission rate (%)",
-            "avg_assessment_score": "Avg. score",
-            "late_submission_ratio": "Late ratio (%)",
-        }
-    )
-    display["Submission rate (%)"] = display["Submission rate (%)"].mul(100).round(1)
-    display["Late ratio (%)"] = display["Late ratio (%)"].mul(100).round(1)
-    st.dataframe(display, hide_index=True, width="stretch")
-    st.caption(f"Page {page} of {number_of_pages}. Blank score or timing values mean no value was recorded.")
-
-    record_options = shown.index.tolist()
-    selected_index = st.selectbox(
-        "Inspect a record on this page",
-        record_options,
-        format_func=lambda i: (
-            f"{shown.loc[i, 'id_student']} · {shown.loc[i, 'code_module']} "
-            f"{shown.loc[i, 'code_presentation']} · {shown.loc[i, 'cluster_name']}"
-        ),
-    )
-    record = shown.loc[selected_index]
     with st.container(border=True):
-        st.subheader(f"Student {record['id_student']} · {record['code_module']} {record['code_presentation']}")
-        st.write(f"**Model {model} profile:** {record['cluster_name']}")
-        st.write(DESCRIPTIONS[model][int(record["cluster"])])
-        one, two, three = st.columns(3)
-        one.metric("VLE clicks", f"{record['total_vle_clicks']:,.0f}")
-        two.metric("Active days", f"{record['active_days']:,.0f}")
-        three.metric("Submission rate", f"{record['assessment_submission_rate'] * 100:.1f}%")
-        four, five = st.columns(2)
-        score = record["avg_assessment_score"]
-        late = record["late_submission_ratio"]
-        four.metric("Average assessment score", f"{score:.1f}" if pd.notna(score) else "No score recorded")
-        five.metric("Late submission ratio", f"{late * 100:.1f}%" if pd.notna(late) else "No timing recorded")
-    st.caption("These are historical dataset records. A profile is a descriptive grouping, not an individual diagnosis.")
+        section_heading("Learner records", "A student can appear in more than one module presentation")
+        left, right = st.columns([1, 2])
+        cluster_options = [None, *profiles["cluster"].astype(int).tolist()]
+        selected_cluster = left.selectbox(
+            "Profile",
+            cluster_options,
+            format_func=lambda c: "All" if c is None else names[c],
+            key="learner_cluster",
+        )
+        student_query = right.text_input("Student ID contains", key="learner_query", placeholder="Search anonymized ID")
+        rows = filter_records(rows, cluster=selected_cluster, student_query=student_query)
+        st.caption(f"{len(rows):,} matching records. Student IDs are anonymized in OULAD.")
+        if rows.empty:
+            st.info("No learner records match these filters.")
+            return
+
+        sort_options = {
+            "Student ID": "id_student",
+            "Module": "code_module",
+            "Presentation": "code_presentation",
+            "Profile": "cluster_name",
+            "VLE clicks": "total_vle_clicks",
+            "Active days": "active_days",
+        }
+        sort_col, ascending_col, size_col, page_col = st.columns([1.5, .8, .8, .7])
+        sort_label = sort_col.selectbox("Sort by", list(sort_options), key="learner_sort")
+        ascending = ascending_col.checkbox("Ascending", value=True, key="learner_ascending")
+        page_size = size_col.selectbox("Rows per page", [25, 50, 100], key="learner_size")
+        number_of_pages = max(1, math.ceil(len(rows) / page_size))
+        if st.session_state.get("learner_page", 1) > number_of_pages:
+            st.session_state["learner_page"] = 1
+        page = page_col.number_input("Page", min_value=1, max_value=number_of_pages, step=1, key="learner_page")
+        ordered = rows.sort_values(sort_options[sort_label], ascending=ascending, kind="stable")
+        shown = ordered.iloc[(page - 1) * page_size : page * page_size].copy()
+        display = shown[
+            ["id_student", "code_module", "code_presentation", "cluster_name", *FEATURES]
+        ].rename(
+            columns={
+                "id_student": "Student ID",
+                "code_module": "Module",
+                "code_presentation": "Presentation",
+                "cluster_name": "Profile",
+                "total_vle_clicks": "VLE clicks",
+                "active_days": "Active days",
+                "assessment_submission_rate": "Submission rate (%)",
+                "avg_assessment_score": "Avg. score",
+                "late_submission_ratio": "Late ratio (%)",
+            }
+        )
+        display["Submission rate (%)"] = display["Submission rate (%)"].mul(100).round(1)
+        display["Late ratio (%)"] = display["Late ratio (%)"].mul(100).round(1)
+        st.dataframe(display, hide_index=True, width="stretch")
+        st.caption(f"Page {page} of {number_of_pages}. Blank score or timing values mean no value was recorded.")
+
+        record_options = shown.index.tolist()
+        selected_index = st.selectbox(
+            "Inspect a record on this page",
+            record_options,
+            format_func=lambda i: (
+                f"{shown.loc[i, 'id_student']} · {shown.loc[i, 'code_module']} "
+                f"{shown.loc[i, 'code_presentation']} · {shown.loc[i, 'cluster_name']}"
+            ),
+        )
+        record = shown.loc[selected_index]
+
+    st.write("")
+    st.markdown(
+        '<section class="ui-card ui-profile-detail">'
+        f'<span class="ui-profile-index">SELECTED RECORD · MODEL {model}</span>'
+        f'<h2>Student {escape(str(record["id_student"]))} · '
+        f'{escape(str(record["code_module"]))} {escape(str(record["code_presentation"]))}</h2>'
+        f'<p>{escape(str(record["cluster_name"]))} — '
+        f'{escape(DESCRIPTIONS[model][int(record["cluster"])])}</p>'
+        '<div class="ui-record-values">'
+        f'<div><span>VLE clicks</span><strong>{display_number(record["total_vle_clicks"], 0)}</strong></div>'
+        f'<div><span>Active days</span><strong>{display_number(record["active_days"], 0)}</strong></div>'
+        f'<div><span>Submission rate</span><strong>{display_percent(record["assessment_submission_rate"])}</strong></div>'
+        f'<div><span>Average score</span><strong>{display_number(record["avg_assessment_score"])}</strong></div>'
+        f'<div><span>Late ratio</span><strong>{display_percent(record["late_submission_ratio"])}</strong></div>'
+        '</div></section>',
+        unsafe_allow_html=True,
+    )
+    st.caption("A profile is a descriptive grouping of historical records, not an individual diagnosis.")
 
 
 def experiment_metric_table(data) -> pd.DataFrame:
@@ -376,21 +473,23 @@ def experiment_metric_table(data) -> pd.DataFrame:
 def candidate_chart(experiments: pd.DataFrame, selected_k: int) -> go.Figure:
     compact = experiments.loc[experiments["config"] == "D_compact"].sort_values("k")
     fig = go.Figure()
-    fig.add_trace(go.Scatter(x=compact["k"], y=compact["silhouette"], mode="lines+markers", name="Silhouette"))
+    fig.add_trace(go.Scatter(
+        x=compact["k"], y=compact["silhouette"], mode="lines+markers", name="Silhouette",
+        line=dict(color="#177c86", width=3), marker=dict(color="#177c86", size=8),
+    ))
     selected = compact.loc[compact["k"] == selected_k]
     fig.add_trace(go.Scatter(
         x=selected["k"], y=selected["silhouette"], mode="markers", name="Selected model",
-        marker=dict(size=15, color="#d18a39", symbol="diamond"),
+        marker=dict(size=15, color="#e3a04d", symbol="diamond"),
     ))
     fig.update_layout(
-        title="Compact feature set: silhouette across K",
         height=330,
         xaxis=dict(title="Number of clusters (K)", dtick=1),
         yaxis=dict(title="Silhouette score", gridcolor="#e7ecf1"),
         plot_bgcolor="white",
         paper_bgcolor="white",
-        font=dict(color="#25313d"),
-        margin=dict(l=10, r=10, t=55, b=45),
+        font=dict(color="#182b36"),
+        margin=dict(l=10, r=10, t=20, b=45),
         legend=dict(orientation="h", y=-.3),
     )
     return fig
@@ -404,14 +503,22 @@ def sync_active_model() -> None:
 def experiments_page(data, model: str) -> None:
     if "model_choice" not in st.session_state:
         st.session_state.model_choice = model
-    page_header("Experiments", "Compare the two saved K-Means configurations and how their groups were evaluated.", model)
-    selected = st.radio(
+    page_header(
+        "Experiments",
+        "Review the model choices",
+        "Compare the selected clustering results and understand why the groups look different.",
+        model,
+        data,
+    )
+    section_heading("Choose the model shown across the dashboard", "Model A is selected in every fresh session")
+    selected = st.segmented_control(
         "Select model",
         MODELS,
         format_func=lambda m: f"Model {m} · {int(model_metric(data, m)['k'])} clusters",
-        horizontal=True,
+        required=True,
         key="model_choice",
         on_change=sync_active_model,
+        label_visibility="collapsed",
     )
     model = selected
     metric = model_metric(data, model)
@@ -419,27 +526,39 @@ def experiments_page(data, model: str) -> None:
     profiles = model_profile(data, model)
     summary = cluster_summary(all_rows, profiles)
 
-    st.caption("Both models use the same five-feature compact set. Model A is selected in every fresh session.")
+    st.write("")
     one, two, three, four = st.columns(4)
-    one.metric("Clusters", int(metric["k"]))
-    two.metric("Silhouette ↑", f"{metric['silhouette']:.3f}")
-    three.metric("Davies–Bouldin ↓", f"{metric['davies_bouldin']:.3f}")
+    one.metric("Number of clusters", int(metric["k"]))
+    two.metric("Silhouette score", f"{metric['silhouette']:.3f}")
+    three.metric("Davies–Bouldin", f"{metric['davies_bouldin']:.3f}")
     four.metric("Smallest cluster", f"{metric['min_share'] * 100:.1f}%")
 
+    st.write("")
     left, right = st.columns([1, 1])
     with left:
-        st.plotly_chart(distribution_chart(summary, f"Model {model} cluster sizes"), width="stretch")
+        distribution_panel(summary, model, "Selected model distribution", "All 32,593 learner records")
     with right:
-        zscores = standardized_profiles(all_rows, all_rows)
-        st.plotly_chart(heatmap_chart(zscores, profiles), width="stretch")
+        with st.container(border=True):
+            section_heading("Compact feature profile", "Standardized cluster means")
+            zscores = standardized_profiles(all_rows, all_rows)
+            st.plotly_chart(heatmap_chart(zscores, profiles), width="stretch")
+            st.caption("Both models use clicks, active days, submission rate, score, and lateness.")
 
-    st.subheader("A versus B")
-    st.dataframe(experiment_metric_table(data), hide_index=True, width="stretch")
-    st.caption("Silhouette describes separation; Davies–Bouldin describes overlap; ARI measures how similar assignments remain under repeated fits or subsamples.")
-
-    st.subheader("Candidate cluster counts")
-    st.plotly_chart(candidate_chart(data.experiments, int(metric["k"])), width="stretch")
-    st.caption("The saved experiment tested K = 3–8 for the compact feature set. Model A and B are the selected four- and three-cluster configurations.")
+    st.write("")
+    left, right = st.columns([1, 1], gap="medium")
+    with left:
+        with st.container(border=True):
+            section_heading("Candidate cluster counts", "Silhouette score for K = 3 through 8")
+            st.plotly_chart(candidate_chart(data.experiments, int(metric["k"])), width="stretch")
+    with right:
+        with st.container(border=True):
+            section_heading("Model A versus Model B", "Saved evaluation metrics")
+            st.dataframe(experiment_metric_table(data), hide_index=True, width="stretch")
+    st.markdown(
+        '<div class="ui-note"><strong>Modeling note.</strong> Both configurations use the same five '
+        'features. The saved metrics describe all OULAD records, even when other pages are filtered.</div>',
+        unsafe_allow_html=True,
+    )
 
     with st.expander("Features, preprocessing, and interpretation"):
         st.markdown(
@@ -459,43 +578,66 @@ def experiments_page(data, model: str) -> None:
 
 
 def about_page(data, model: str) -> None:
-    page_header("About the data", "Definitions and limits for interpreting this historical OULAD dashboard.", model)
-    st.subheader("Source and unit of analysis")
-    st.write(
-        "The dashboard uses saved experiment outputs derived from the Open University Learning "
-        "Analytics Dataset (OULAD). Each learner record is one student in one module presentation. "
-        "A student may therefore appear in more than one record. The system uses this fixed "
-        "historical dataset and does not accept uploads."
+    page_header(
+        "About the data",
+        "Know what the profiles mean",
+        "A transparent guide to the source, features, processing, and limits of this dashboard.",
+        model,
+        data,
     )
-    st.subheader("Clustering features")
-    definitions = pd.DataFrame(
-        [
-            ("VLE clicks", "Total recorded clicks on virtual learning resources."),
-            ("Active days", "Distinct days with recorded VLE activity."),
-            ("Submission rate", "Submitted assessments divided by assessments available in the module presentation."),
-            ("Average assessment score", "Mean score where an assessment score was recorded."),
-            ("Late submission ratio", "Share of submissions dated after their recorded deadline."),
-        ],
-        columns=["Feature", "Meaning"],
+    left, right = st.columns([1, 1], gap="medium")
+    with left:
+        st.markdown(
+            '<div class="ui-card"><div class="ui-card-head"><div><h2>Dataset and record definition</h2>'
+            '<p>Historical Open University Learning Analytics Dataset</p></div></div>'
+            '<p class="ui-page-lead">Each learner record represents one student in one module '
+            'presentation. The same anonymized student ID can occur in more than one presentation. '
+            'The dashboard uses a fixed OULAD dataset; it has no upload or live connection.</p></div>',
+            unsafe_allow_html=True,
+        )
+    with right:
+        st.markdown(
+            '<div class="ui-card"><div class="ui-card-head"><div><h2>What the model does</h2>'
+            '<p>Descriptive K-Means clustering</p></div></div>'
+            '<p class="ui-page-lead">Model A forms four groups and Model B forms three. Profile '
+            'names were assigned after examining group averages. A label summarizes recorded '
+            'behavior; it is not a diagnosis or prediction.</p></div>',
+            unsafe_allow_html=True,
+        )
+
+    section_heading("Feature glossary", "The five inputs shared by Models A and B")
+    glossary = [
+        ("VLE clicks", "Total recorded clicks on virtual learning resources."),
+        ("Active days", "Distinct days with recorded VLE activity."),
+        ("Submission rate", "Submitted assessments divided by those available for the module presentation."),
+        ("Average assessment score", "Mean score among assessments with a recorded score."),
+        ("Late submission ratio", "Share of submissions recorded after their deadline."),
+    ]
+    st.markdown(
+        '<div class="ui-feature-grid">'
+        + "".join(
+            f'<div class="ui-feature"><strong>{escape(name)}</strong><span>{escape(detail)}</span></div>'
+            for name, detail in glossary
+        )
+        + '</div>',
+        unsafe_allow_html=True,
     )
-    st.dataframe(definitions, hide_index=True, width="stretch")
-    st.info(
-        "A missing score or late-submission value is not the same as zero. In the learner table "
-        "it remains blank; the saved model used median filling during clustering."
+    section_heading("From data to dashboard", "The main steps in the saved experiment")
+    st.markdown(
+        '<div class="ui-process">'
+        '<div class="ui-process-step"><strong>Combine records</strong><span>Aggregate VLE and assessment activity per learner record.</span></div>'
+        '<div class="ui-process-step"><strong>Prepare features</strong><span>Fill missing modeling values, transform counts, and standardize.</span></div>'
+        '<div class="ui-process-step"><strong>Group behavior</strong><span>Run K-Means with candidate cluster counts.</span></div>'
+        '<div class="ui-process-step"><strong>Interpret groups</strong><span>Compare metrics and averages before labeling.</span></div>'
+        '</div>',
+        unsafe_allow_html=True,
     )
-    st.subheader("How to read the results")
-    st.write(
-        "Model A groups the records into four profiles; Model B groups the same records into three. "
-        "The Experiments page lets you switch models. Counts, profile summaries, and learner "
-        "assignments then update together. Module and presentation filters only narrow the view; "
-        "they do not retrain either model."
-    )
-    st.subheader("Limits")
-    st.write(
-        "These profiles describe observed VLE and assessment behavior in a historical dataset. "
-        "They do not establish why a learner behaved a certain way, measure ability or motivation, "
-        "predict outcomes, or prescribe an intervention. Score and lateness averages describe only "
-        "records with those values. Educators should use context and judgment when interpreting a group."
+    st.write("")
+    st.markdown(
+        '<div class="ui-note"><strong>Use with care.</strong> Clusters reflect available VLE and '
+        'assessment records. They do not measure ability, motivation, or the cause of an individual '
+        "learner's activity pattern. Score and timing averages include only records with those values.</div>",
+        unsafe_allow_html=True,
     )
     with st.expander("Saved data files"):
         st.code(
@@ -505,6 +647,10 @@ def about_page(data, model: str) -> None:
             "data/experiment_results.csv\n"
             "data/ranking.csv"
         )
+
+
+def navigate_to(page: str) -> None:
+    st.session_state.page = page
 
 
 def main() -> None:
@@ -520,15 +666,30 @@ def main() -> None:
         st.session_state.page = PAGE_NAMES[0]
 
     with st.sidebar:
-        st.markdown("### Learner Behavior Analytics")
-        st.caption("Historical OULAD dashboard")
-        page = st.radio("Navigate", PAGE_NAMES, key="page")
-        st.divider()
+        st.markdown(
+            '<div class="ui-brand"><div class="ui-brand-mark"><i></i><i></i><i></i></div>'
+            '<div><strong>Learner<br>Analytics</strong><small>OULAD workspace</small></div></div>'
+            '<div class="ui-nav-label">WORKSPACE</div>',
+            unsafe_allow_html=True,
+        )
+        for title, icon in zip(PAGE_NAMES, NAV_ICONS):
+            st.button(
+                f"{icon}  {title}",
+                key=f"nav_{title.lower().replace(' ', '_')}",
+                type="primary" if st.session_state.page == title else "tertiary",
+                width="stretch",
+                on_click=navigate_to,
+                args=(title,),
+            )
         model = st.session_state.active_model
-        st.markdown(f"**Active model:** Model {model}")
-        st.caption(f"{int(model_metric(data, model)['k'])} behavior profiles")
-        st.caption("Change the model on the Experiments page.")
+        st.markdown(
+            '<div class="ui-sidebar-footer"><span class="ui-dataset-chip">Historical OULAD dataset</span>'
+            f'<p>Active: Model {model} · {int(model_metric(data, model)["k"])} profiles<br>'
+            'Change the model on Experiments.</p></div>',
+            unsafe_allow_html=True,
+        )
 
+    page = st.session_state.page
     model = st.session_state.active_model
     if page == "Overview":
         overview(data, model)
